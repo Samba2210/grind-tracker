@@ -69,6 +69,7 @@
     claimDismissed: false,
     follow: ls.get("gbg-follow", null), // whose player the map camera follows
     pbType: ls.get("gbg-pb", "run"),    // which sport the PB board shows
+    rawType: ls.get("gbg-raw", "all"),  // which sport the raw km board shows
     feedLimit: 30,                      // how many feed items to show ("SHOW MORE" adds more)
     timeEdit: null,                     // { id, value } while someone is adding a time to an old activity
     lootFor: null,                      // whose crates the loot dialog shows
@@ -425,6 +426,34 @@
         </li>`;
     }).join("");
   }
+
+  // Plain distance, no multipliers, bets or bonuses. Golf wins aren't distance, so they're left out.
+  const RAW_TYPES = Object.keys(TYPES).filter(t => !TYPES[t].flat);
+  function renderRawBoard(stats) {
+    if (state.rawType !== "all" && !RAW_TYPES.includes(state.rawType)) state.rawType = "all";
+    const type = state.rawType;
+    const kmOf = p => type === "all" ? RAW_TYPES.reduce((s, t) => s + p.raw[t], 0) : p.raw[type];
+    const rows = stats.map(p => ({ p, km: kmOf(p) })).sort((a, b) => b.km - a.km);
+    const top = rows[0]?.km || 0;
+    $("#rawTabs").innerHTML = ["all", ...RAW_TYPES].map(t =>
+      `<button type="button" data-raw="${t}" class="${t === type ? "on" : ""}">${t === "all" ? "ALL" : `${TYPES[t].icon} ${TYPES[t].label}`}</button>`).join("");
+    $("#rawBoard").innerHTML = rows.map(({ p, km }, i) => `
+      <li style="--c:${esc(p.color)}">
+        <span class="raw-rank">${i + 1}</span>
+        ${avatarHTML(p, "sm")}
+        <span class="raw-name">${esc(p.name)}</span>
+        <span class="raw-bar"><i style="width:${top ? (km / top * 100).toFixed(1) : 0}%"></i></span>
+        <span class="raw-km">${km.toFixed(1)}<small>KM</small></span>
+      </li>`).join("");
+  }
+
+  $("#rawTabs").addEventListener("click", e => {
+    const b = e.target.closest("[data-raw]");
+    if (!b) return;
+    state.rawType = b.dataset.raw;
+    ls.set("gbg-raw", state.rawType);
+    renderRawBoard(computeStats());
+  });
 
   function renderTeams(teams) {
     const panel = $("#teamsPanel");
@@ -1044,6 +1073,7 @@
     const stats = computeStats();
     renderTeams(computeTeams(stats));
     renderBoard(stats);
+    renderRawBoard(stats);
     renderTrack(stats);
     renderChallenges();
     renderPBs();
